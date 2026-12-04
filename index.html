@@ -459,9 +459,9 @@
   async function uploadImage(file) {
     if (!file) return "";
     const path = `hoodies/${crypto.randomUUID()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "")}`;
-    const { error } = await db.storage.from("product-images").upload(path, file, { upsert:true });
+    const { error } = await db.storage.from("hoodies").upload(path, file, { upsert:true });
     if (error) throw error;
-    return db.storage.from("product-images").getPublicUrl(path).data.publicUrl;
+    return db.storage.from("hoodies").getPublicUrl(path).data.publicUrl;
   }
 
   $("productForm").addEventListener("submit", async event => {
