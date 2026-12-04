@@ -217,9 +217,9 @@
     <p>Payment method: <strong>Cash on Delivery</strong></p>
     <form id="checkoutForm" class="form-grid">
       <input class="wide" required name="full_name" minlength="2" placeholder="Full name" autocomplete="name">
-      <input class="wide" required name="customer_email" type="email" placeholder="Email address for order confirmation" autocomplete="email">
       <input required name="phone" type="tel" minlength="7" placeholder="Phone number" autocomplete="tel">
       <input required name="city" placeholder="City" autocomplete="address-level2">
+      <input class="wide" required name="customer_email" type="email" placeholder="Email address" autocomplete="email">
       <textarea class="wide" required name="address" minlength="5" placeholder="Complete delivery address" autocomplete="street-address"></textarea>
       <div class="wide" id="checkoutSummary"></div>
       <button class="btn wide" type="submit">Place COD order</button>
@@ -388,11 +388,16 @@
 
   $("checkoutForm").addEventListener("submit", async event => {
     event.preventDefault();
-    if (!db) return $("checkoutMessage").textContent = "Store setup is not complete yet.";
-    const button = event.submitter;
+    if (!db) {
+      $("checkoutMessage").textContent = "Store setup is not complete yet.";
+      return;
+    }
+    const formElement = event.currentTarget;
+    const button = formElement.querySelector('button[type="submit"]');
+    if (button.disabled) return;
     button.disabled = true;
-    $("checkoutMessage").textContent = "Confirming your order…";
-    const form = new FormData(event.currentTarget);
+    $("checkoutMessage").textContent = "Placing your order…";
+    const form = new FormData(formElement);
     const payload = {
       p_full_name: form.get("full_name"),
       p_phone: form.get("phone"),
@@ -401,16 +406,21 @@
       p_customer_email: form.get("customer_email"),
       p_items: cart.map(({ product_id, size, quantity }) => ({ product_id, size, quantity }))
     };
-    const { data, error } = await db.rpc("place_order", payload);
-    button.disabled = false;
-    if (error) {
-      $("checkoutMessage").textContent = error.message || "Could not place order. Please try again.";
-      return;
+    try {
+      const { data, error } = await db.rpc("place_order", payload);
+      if (error) throw error;
+      const result = Array.isArray(data) ? data[0] : data;
+      cart = []; saveCart(); renderCart();
+      formElement.reset();
+      const orderNumber = result?.order_code ? ` Order number: ${result.order_code}.` : "";
+      const orderTotal = Number.isFinite(Number(result?.total))
+        ? ` Total due on delivery: ${money(result.total)}.` : "";
+      $("checkoutMessage").textContent = `Your order is confirmed! Thank you for shopping with LOWKEY FITS.${orderNumber}${orderTotal}`;
+    } catch (error) {
+      $("checkoutMessage").textContent = error?.message || "We couldn't confirm your order. Please contact LOWKEY FITS before trying again.";
+    } finally {
+      button.disabled = false;
     }
-    const result = Array.isArray(data) ? data[0] : data;
-    cart = []; saveCart(); renderCart();
-    event.currentTarget.reset();
-    $("checkoutMessage").textContent = `Confirmed! Your order number is ${result.order_code}. Total due on delivery: ${money(result.total)}.`;
   });
 
   $("adminOpen").onclick = () => {
@@ -560,8 +570,9 @@
       <article class="order">
         <div>
           <strong>${esc(o.order_code)} · ${esc(o.full_name)}</strong>
-          <small>${new Date(o.created_at).toLocaleString()} · ${esc(o.phone)} · ${esc(o.customer_email || "No email saved")} · ${esc(o.city)}</small>
+          <small>${new Date(o.created_at).toLocaleString()} · ${esc(o.phone)} · ${esc(o.city)}</small>
           <small>${esc(o.address)}</small>
+          <small>${esc(o.customer_email || "No email saved")}</small>
           <div class="order-items">${(o.order_items || []).map(i =>
             `${esc(i.product_name)} / ${esc(i.size)} × ${i.quantity} — ${money(i.line_total)}`
           ).join("<br>")}</div>
