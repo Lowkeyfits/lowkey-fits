@@ -217,6 +217,7 @@
     <p>Payment method: <strong>Cash on Delivery</strong></p>
     <form id="checkoutForm" class="form-grid">
       <input class="wide" required name="full_name" minlength="2" placeholder="Full name" autocomplete="name">
+      <input class="wide" required name="customer_email" type="email" placeholder="Email address for order confirmation" autocomplete="email">
       <input required name="phone" type="tel" minlength="7" placeholder="Phone number" autocomplete="tel">
       <input required name="city" placeholder="City" autocomplete="address-level2">
       <textarea class="wide" required name="address" minlength="5" placeholder="Complete delivery address" autocomplete="street-address"></textarea>
@@ -397,6 +398,7 @@
       p_phone: form.get("phone"),
       p_city: form.get("city"),
       p_address: form.get("address"),
+      p_customer_email: form.get("customer_email"),
       p_items: cart.map(({ product_id, size, quantity }) => ({ product_id, size, quantity }))
     };
     const { data, error } = await db.rpc("place_order", payload);
@@ -558,7 +560,7 @@
       <article class="order">
         <div>
           <strong>${esc(o.order_code)} · ${esc(o.full_name)}</strong>
-          <small>${new Date(o.created_at).toLocaleString()} · ${esc(o.phone)} · ${esc(o.city)}</small>
+          <small>${new Date(o.created_at).toLocaleString()} · ${esc(o.phone)} · ${esc(o.customer_email || "No email saved")} · ${esc(o.city)}</small>
           <small>${esc(o.address)}</small>
           <div class="order-items">${(o.order_items || []).map(i =>
             `${esc(i.product_name)} / ${esc(i.size)} × ${i.quantity} — ${money(i.line_total)}`
