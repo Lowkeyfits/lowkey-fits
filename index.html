@@ -276,6 +276,7 @@
       <input required name="city" placeholder="City" autocomplete="address-level2">
       <input class="wide" required name="customer_email" type="email" placeholder="Email address" autocomplete="email">
       <textarea class="wide" required name="address" minlength="5" placeholder="Complete delivery address" autocomplete="street-address"></textarea>
+      <input class="wide" name="promo_code" type="text" placeholder="Promo code (optional)" autocomplete="off" maxlength="40" style="text-transform:uppercase">
       <div class="wide" id="checkoutSummary"></div>
       <button class="btn wide" type="submit">Place COD order</button>
     </form>
@@ -424,10 +425,7 @@
     if (galleryPointerStartX === null) return;
     const delta = event.clientX - galleryPointerStartX;
     galleryPointerStartX = null;
-    if (Math.abs(delta) > 40) moveDetailImage(delta < 0 ? 1 : -1);
-  });
-  $("detailMain").addEventListener("pointerleave", event => {
-    if (event.pointerType === "mouse") galleryPointerStartX = null;
+    if (Math.abs(delta) > 45) moveDetailImage(delta < 0 ? 1 : -1);
   });
   $("detailMain").addEventListener("pointercancel", () => { galleryPointerStartX = null; });
   $("detailBack").onclick = closeDetailPage;
@@ -538,16 +536,24 @@
   window.removeItem = function(index) { cart.splice(index, 1); saveCart(); renderCart(); };
 
   function openDialog(id) { $(id).showModal(); }
+  function renderCheckoutSummary() {
+    const subtotal = cartDetails().reduce((s, i) => s + i.product.price * i.quantity, 0);
+    const promo = String(new FormData($("checkoutForm")).get("promo_code") || "").trim().toUpperCase();
+    const discount = promo === "FOLLOWER200RSDIS" ? 200 : 0;
+    const finalTotal = Math.max(0, subtotal - discount) + DELIVERY_FEE;
+    $("checkoutSummary").innerHTML = `<div class="notice">Subtotal: <strong>${money(subtotal)}</strong> · Delivery: <strong>${money(DELIVERY_FEE)}</strong>${discount ? ` · Promo discount: <strong>−${money(discount)}</strong>` : ""} · Total COD: <strong>${money(finalTotal)}</strong><small style="display:block;margin-top:6px">Promo eligibility is verified when your order is placed. Each phone number or email can redeem this code once.</small></div>`;
+  }
   document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => $(b.dataset.close).close());
   $("cartOpen").onclick = () => { renderCart(); openDialog("cartDialog"); };
   $("checkoutOpen").onclick = () => {
     if (!cartDetails().length) return;
     $("cartDialog").close();
-    const subtotal = cartDetails().reduce((s, i) => s + i.product.price * i.quantity, 0);
-    $("checkoutSummary").innerHTML = `<div class="notice">Subtotal: <strong>${money(subtotal)}</strong> · Delivery: <strong>${money(DELIVERY_FEE)}</strong> · Total COD: <strong>${money(subtotal + DELIVERY_FEE)}</strong></div>`;
+    $("checkoutForm").elements.promo_code.value = "";
+    renderCheckoutSummary();
     $("checkoutMessage").textContent = "";
     openDialog("checkoutDialog");
   };
+  $("checkoutForm").elements.promo_code.addEventListener("input", renderCheckoutSummary);
 
   $("checkoutForm").addEventListener("submit", async event => {
     event.preventDefault();
@@ -567,7 +573,8 @@
       p_city: form.get("city"),
       p_address: form.get("address"),
       p_customer_email: form.get("customer_email"),
-      p_items: cart.map(({ product_id, size, quantity }) => ({ product_id, size, quantity }))
+      p_items: cart.map(({ product_id, size, quantity }) => ({ product_id, size, quantity })),
+      p_promo_code: String(form.get("promo_code") || "").trim().toUpperCase()
     };
     try {
       const { data, error } = await db.rpc("place_order", payload);
