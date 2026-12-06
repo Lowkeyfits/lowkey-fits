@@ -149,7 +149,7 @@
     </nav>
     <div class="nav-actions">
       <button class="btn light" id="cartOpen">Cart <span id="cartCount">0</span></button>
-      <button class="btn outline hidden" id="adminOpen">Admin</button>
+      <button class="btn outline" id="adminOpen">Admin</button>
     </div>
   </div>
 </header>
@@ -601,7 +601,6 @@
   $("adminClose").onclick = () => $("admin").classList.add("hidden");
 
   async function syncAdmin() {
-    $("adminOpen").classList.add("hidden");
     if (!db) {
       $("loginPanel").classList.remove("hidden");
       $("managePanel").classList.add("hidden");
