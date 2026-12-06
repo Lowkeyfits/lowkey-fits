@@ -91,8 +91,34 @@
     .close{border:0;background:transparent;font-size:26px;cursor:pointer}
     .modal .form-grid{margin:18px 0}
     .message{min-height:22px;color:#8a251d;font-size:13px}
+    .detail-section{padding:38px 0 80px}
+    .detail-back{margin-bottom:24px}
+    .detail-layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(300px,.85fr);gap:48px;align-items:start}
+    .detail-gallery{min-width:0}
+    .detail-main{position:relative;background:#e9e7e2;aspect-ratio:4/5;overflow:hidden;touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:grab}
+    .detail-main img{width:100%;height:100%;object-fit:cover;display:block}
+    .detail-main .placeholder{min-height:100%}
+    .gallery-arrow{position:absolute;top:50%;transform:translateY(-50%);width:42px;height:42px;border:0;background:#fffE;color:#111;font-size:25px;cursor:pointer}
+    .gallery-arrow.prev{left:12px}.gallery-arrow.next{right:12px}
+    .detail-thumbs{display:flex;gap:9px;overflow-x:auto;padding:12px 0}
+    .detail-thumb{width:76px;height:92px;flex:0 0 76px;border:2px solid transparent;padding:0;background:#eee;cursor:pointer}
+    .detail-thumb.active{border-color:#111}
+    .detail-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+    .detail-info{position:sticky;top:100px}
+    .detail-info h1{font-size:clamp(30px,4vw,46px);line-height:1.05;margin:10px 0}
+    .detail-price{font-size:23px;font-weight:900;margin:18px 0}
+    .detail-description{color:#666;white-space:pre-wrap;margin:18px 0 26px}
+    .detail-label{display:block;font-weight:800;font-size:12px;letter-spacing:1px;margin:20px 0 8px}
+    .detail-info select{width:100%}
+    .detail-qty{display:flex;align-items:center;gap:14px;margin:10px 0 22px}
+    .detail-qty button{width:38px;height:38px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:19px}
+    .detail-order{width:100%}
+    .detail-stock{font-size:13px;color:var(--muted);margin-top:12px}
     @media(max-width:850px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
     @media(max-width:600px){
+      .detail-layout{grid-template-columns:1fr;gap:20px}
+      .detail-info{position:static}
+      .detail-section{padding:25px 0 55px}
       .nav{padding:13px 0;flex-wrap:wrap}
       nav{order:3;width:100%;justify-content:space-between;gap:10px}
       nav a{font-size:12px}
@@ -140,10 +166,39 @@
   <section id="hoodies" class="wrap">
     <div class="section-heading">
       <div><div class="eyebrow">The collection</div><h2>HOODIES</h2></div>
-      <p>PKR 2,300 each · Choose your size</p>
     </div>
     <div class="grid" id="products">
       <div class="empty">Loading hoodies…</div>
+    </div>
+  </section>
+
+  <section id="productDetail" class="wrap detail-section hidden" aria-live="polite">
+    <button class="btn outline detail-back" id="detailBack" type="button">← Back to hoodies</button>
+    <div class="detail-layout">
+      <div class="detail-gallery">
+        <div class="detail-main" id="detailMain">
+          <div class="placeholder">PRODUCT PHOTOS</div>
+          <button class="gallery-arrow prev" id="galleryPrev" type="button" aria-label="Previous photo">‹</button>
+          <button class="gallery-arrow next" id="galleryNext" type="button" aria-label="Next photo">›</button>
+        </div>
+        <div class="detail-thumbs" id="detailThumbs"></div>
+      </div>
+      <div class="detail-info">
+        <div class="eyebrow">LOWKEY FITS · HOODIE COLLECTION</div>
+        <h1 id="detailName">Hoodie</h1>
+        <div class="detail-price" id="detailPrice"></div>
+        <div class="detail-description" id="detailDescription"></div>
+        <label class="detail-label" for="detailSize">SELECT SIZE</label>
+        <select id="detailSize"></select>
+        <span class="detail-label">QUANTITY</span>
+        <div class="detail-qty">
+          <button id="detailQtyMinus" type="button" aria-label="Decrease quantity">−</button>
+          <strong id="detailQty">1</strong>
+          <button id="detailQtyPlus" type="button" aria-label="Increase quantity">+</button>
+        </div>
+        <button class="btn detail-order" id="detailOrder" type="button">ORDER NOW</button>
+        <div class="detail-stock" id="detailStock"></div>
+      </div>
     </div>
   </section>
 
@@ -241,6 +296,10 @@
   let products = [];
   let cart = JSON.parse(localStorage.getItem("lowkey-cart") || "[]");
   let editingProduct = null;
+  let detailProduct = null;
+  let detailImageIndex = 0;
+  let detailQuantity = 1;
+  let touchStartX = 0;
 
   const $ = id => document.getElementById(id);
   const money = n => "PKR " + Number(n).toLocaleString("en-PK");
@@ -289,6 +348,108 @@
     thumbs.forEach((thumb, i) => thumb.classList.toggle("active", i === index));
   };
 
+  function showDetailPage(product) {
+    if (!product) return;
+    detailProduct = product;
+    detailImageIndex = 0;
+    detailQuantity = 1;
+    $("detailName").textContent = product.name;
+    $("detailPrice").textContent = money(product.price);
+    $("detailDescription").textContent = product.description || "Streetwear essential.";
+    $("detailStock").textContent = Number(product.stock || 0) > 0 ? `${Number(product.stock)} in stock · Cash on Delivery available` : "Currently out of stock";
+    const sizes = product.sizes || [];
+    $("detailSize").innerHTML = sizes.length ? sizes.map(size => `<option value="${esc(size)}">${esc(size)}</option>`).join("") : '<option value="">No sizes available</option>';
+    $("detailQty").textContent = detailQuantity;
+    renderDetailGallery();
+    ["home","hoodies","about","contact"].forEach(id => $(id).classList.add("hidden"));
+    $("productDetail").classList.remove("hidden");
+    window.scrollTo({top:0,behavior:"smooth"});
+    location.hash = "product-" + encodeURIComponent(product.id);
+  }
+
+  function closeDetailPage() {
+    $("productDetail").classList.add("hidden");
+    ["home","hoodies","about","contact"].forEach(id => $(id).classList.remove("hidden"));
+    detailProduct = null;
+    history.replaceState(null, "", location.pathname + location.search);
+    $("hoodies").scrollIntoView({behavior:"smooth"});
+  }
+
+  function renderDetailGallery() {
+    if (!detailProduct) return;
+    const images = getProductImages(detailProduct);
+    const main = $("detailMain");
+    if (images.length) {
+      main.querySelector("img")?.remove();
+      const oldPlaceholder = main.querySelector(".placeholder");
+      if (oldPlaceholder) oldPlaceholder.remove();
+      const img = document.createElement("img");
+      img.src = images[detailImageIndex] || images[0];
+      img.alt = detailProduct.name + " photo " + (detailImageIndex + 1);
+      img.draggable = false;
+      main.prepend(img);
+      $("galleryPrev").classList.toggle("hidden", images.length < 2);
+      $("galleryNext").classList.toggle("hidden", images.length < 2);
+      $("detailThumbs").innerHTML = images.map((url,i) => `<button class="detail-thumb ${i===detailImageIndex?"active":""}" type="button" onclick="setDetailImage(${i})" aria-label="View photo ${i+1}"><img src="${esc(url)}" alt=""></button>`).join("");
+    } else {
+      if (!main.querySelector(".placeholder")) main.insertAdjacentHTML("afterbegin", '<div class="placeholder">LOWKEY FITS<br>IMAGE COMING SOON</div>');
+      main.querySelector("img")?.remove();
+      $("galleryPrev").classList.add("hidden");
+      $("galleryNext").classList.add("hidden");
+      $("detailThumbs").innerHTML = "";
+    }
+  }
+
+  window.setDetailImage = function(index) {
+    if (!detailProduct) return;
+    const images = getProductImages(detailProduct);
+    if (!images.length) return;
+    detailImageIndex = (index + images.length) % images.length;
+    renderDetailGallery();
+  };
+  function moveDetailImage(direction) {
+    if (!detailProduct) return;
+    setDetailImage(detailImageIndex + direction);
+  }
+  $("galleryPrev").onclick = () => moveDetailImage(-1);
+  $("galleryNext").onclick = () => moveDetailImage(1);
+  // Swipe/drag gallery navigation works on phones, tablets and desktop.
+  let galleryPointerStartX = null;
+  $("detailMain").addEventListener("pointerdown", event => {
+    if (event.target.closest("button")) return;
+    galleryPointerStartX = event.clientX;
+    if (event.pointerType === "mouse") event.preventDefault();
+  });
+  $("detailMain").addEventListener("pointerup", event => {
+    if (galleryPointerStartX === null) return;
+    const delta = event.clientX - galleryPointerStartX;
+    galleryPointerStartX = null;
+    if (Math.abs(delta) > 40) moveDetailImage(delta < 0 ? 1 : -1);
+  });
+  $("detailMain").addEventListener("pointerleave", event => {
+    if (event.pointerType === "mouse") galleryPointerStartX = null;
+  });
+  $("detailMain").addEventListener("pointercancel", () => { galleryPointerStartX = null; });
+  $("detailBack").onclick = closeDetailPage;
+  $("detailQtyMinus").onclick = () => { detailQuantity = Math.max(1, detailQuantity - 1); $("detailQty").textContent = detailQuantity; };
+  $("detailQtyPlus").onclick = () => {
+    const max = Math.min(10, Number(detailProduct?.stock || 0));
+    if (detailQuantity < max) detailQuantity++;
+    $("detailQty").textContent = detailQuantity;
+  };
+  $("detailOrder").onclick = () => {
+    if (!detailProduct || Number(detailProduct.stock || 0) <= 0) return alert("Sorry, this hoodie is out of stock.");
+    const size = $("detailSize").value;
+    if (!size) return alert("Please select a size.");
+    const existing = cart.find(item => item.product_id === detailProduct.id && item.size === size);
+    const already = existing?.quantity || 0;
+    if (already + detailQuantity > Math.min(10, Number(detailProduct.stock || 0))) return alert("Selected quantity is not available in stock.");
+    if (existing) existing.quantity += detailQuantity;
+    else cart.push({product_id:detailProduct.id,size,quantity:detailQuantity});
+    saveCart(); renderCart();
+    $("cartDialog").showModal();
+  };
+
   function renderProducts() {
     if (!products.length) {
       $("products").innerHTML = '<div class="empty">No hoodies yet. Add your first product in the Admin panel.</div>';
@@ -298,12 +459,12 @@
       const images = getProductImages(p);
       return `
       <article class="card">
-        <div class="card-image">${images.length
+        <div class="card-image" role="button" tabindex="0" aria-label="View ${esc(p.name)} details" onclick="openProductDetail('${p.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openProductDetail('${p.id}')}" style="cursor:pointer">${images.length
           ? `<img id="main-image-${p.id}" src="${esc(images[0])}" alt="${esc(p.name)}" loading="lazy">`
           : '<div class="placeholder">LOWKEY FITS<br>IMAGE COMING SOON</div>'}</div>
         ${images.length > 1 ? `<div class="product-thumbs" data-gallery="${p.id}">${images.map((url, i) => `<button type="button" class="product-thumb ${i === 0 ? "active" : ""}" aria-label="View photo ${i + 1}" onclick="changeProductImage('${p.id}',${i})"><img src="${esc(url)}" alt=""></button>`).join("")}</div>` : ""}
         <div class="card-info">
-          <h3>${esc(p.name)}</h3><p>${esc(p.description || "Streetwear essential.")}</p>
+          <h3><button type="button" onclick="openProductDetail('${p.id}')" style="border:0;background:none;padding:0;font:inherit;font-weight:800;text-align:left;cursor:pointer">${esc(p.name)}</button></h3><p>${esc(p.description || "Streetwear essential.")}</p>
           <div class="price">${money(p.price)}</div>
           <p>${Number(p.stock || 0) > 0 ? `${Number(p.stock)} in stock` : "Out of stock"}</p>
           <div class="card-controls">
@@ -316,6 +477,8 @@
       </article>`;
     }).join("");
   }
+
+  window.openProductDetail = function(id) { showDetailPage(products.find(item => item.id === id)); };
 
   window.addToCart = function(id) {
     const p = products.find(item => item.id === id);
